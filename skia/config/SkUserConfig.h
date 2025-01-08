@@ -148,7 +148,9 @@ SK_API void SkDebugf_FileLine(const char* file,
 // Temporarily enable new strike cache pinning logic, for staging.
 #define SK_STRIKE_CACHE_DOESNT_AUTO_CHECK_PINNERS
 
+#if !defined(__CHERI_PURE_CAPABILITY__)
 #define SK_USE_DISCARDABLE_SCALEDIMAGECACHE
+#endif   // !__CHERI_PURE_CAPABILITY__
 
 // glGetError() forces a sync with gpu process on chrome
 #define GR_GL_CHECK_ERROR_START 0
