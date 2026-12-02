@@ -474,7 +474,7 @@ TEST_F(WebGPUTest, NonCompatibilityMode) {
   Initialize(options);
 
   // Non-compatibility adapter should be available.
-  EXPECT_NE(adapter_, nullptr);
+  ASSERT_NE(adapter_, nullptr);
 
   // A core defaulting adapter must have the CoreFeaturesAndLimits feature.
   EXPECT_TRUE(adapter_.HasFeature(wgpu::FeatureName::CoreFeaturesAndLimits));
