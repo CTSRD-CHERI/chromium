@@ -1697,7 +1697,7 @@ class Vector : private VectorBuffer<T, INLINE_CAPACITY, Allocator> {
   template <typename U>
   U* ExpandCapacity(wtf_size_t new_min_capacity, U*);
   template <typename U>
-  NOINLINE PRESERVE_MOST void AppendSlowCase(U&&);
+  NOINLINE void AppendSlowCase(U&&);
 
   // Returns a span including the unused part of the buffer.
   base::span<T> CapacitySpan() { return Base::BufferSpan(); }
@@ -2277,7 +2277,7 @@ void Vector<T, InlineCapacity, Allocator>::Append(const U* data,
 
 template <typename T, wtf_size_t InlineCapacity, typename Allocator>
 template <typename U>
-NOINLINE PRESERVE_MOST void
+NOINLINE void
 Vector<T, InlineCapacity, Allocator>::AppendSlowCase(U&& val) {
   DCHECK_EQ(size(), capacity());
 
