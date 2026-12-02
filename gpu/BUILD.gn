@@ -362,7 +362,7 @@ test("gl_tests") {
   }
 
   # Simply loading the Vulkan driver leaks crbug.com/1134681
-  if (is_linux && !is_lsan) {
+  if (enable_vulkan && is_linux && !is_lsan) {
     sources += [ "command_buffer/service/shared_image/angle_vulkan_image_backing_factory_unittest.cc" ]
   }
 
