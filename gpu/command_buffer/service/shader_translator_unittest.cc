@@ -4,6 +4,7 @@
 
 #include "gpu/command_buffer/service/shader_translator.h"
 
+#include "base/containers/contains.h"
 #include "build/build_config.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/gl/gl_bindings.h"
@@ -466,11 +467,7 @@ TEST_F(ShaderTranslatorOutputVersionTest, DISABLED_CompatibilityOutput) {
         kShader, nullptr, &translated_source, &shader_version, nullptr, nullptr,
         nullptr, nullptr, nullptr));
     EXPECT_TRUE(translated_source.find("#version") == std::string::npos);
-#if __cpp_lib_string_contains
-    if (!translated_source.contains("gl_Position =")) {
-#else
-    if (translated_source.find("gl_Position =") == std::string::npos) {
-#endif
+    if (!base::Contains(translated_source, "gl_Position =")) {
       ADD_FAILURE() << "Did not find gl_Position initialization.";
       LOG(ERROR) << "Generated output:\n" << translated_source;
     }
@@ -487,13 +484,8 @@ TEST_F(ShaderTranslatorOutputVersionTest, DISABLED_CompatibilityOutput) {
     EXPECT_TRUE(fragment_translator->Translate(
         kShader, nullptr, &translated_source, &shader_version, nullptr, nullptr,
         nullptr, nullptr, nullptr));
-#if __cpp_lib_string_contains
-    EXPECT_TRUE(translated_source.contains("#version 120"));
-    if (translated_source.contains("#pragma STDGL invariant(all)")) {
-#else
-    EXPECT_TRUE(translated_source.find("#version 120") != std::string::npos);
-    if (translated_source.find("#pragma STDGL invariant(all)") != std::string::npos) {
-#endif
+    EXPECT_TRUE(base::Contains(translated_source, "#version 120"));
+    if (base::Contains(translated_source, "#pragma STDGL invariant(all)")) {
       ADD_FAILURE() << "Found forbidden pragma.";
       LOG(ERROR) << "Generated output:\n" << translated_source;
     }
@@ -530,19 +522,11 @@ TEST_P(ShaderTranslatorOutputVersionTest, HasCorrectOutputGLSLVersion) {
 
   std::string expected_version_directive = testing::get<1>(GetParam());
   if (expected_version_directive.empty()) {
-#if __cpp_lib_string_contains
-    EXPECT_TRUE(!translated_source.contains("#version"))
-#else
-    EXPECT_TRUE(translated_source.find("#version") == std::string::npos) 
-#endif
-        << "Translation was:\n" 
-	<< translated_source;
+    EXPECT_TRUE(!base::Contains(translated_source, "#version"))
+        << "Translation was:\n"
+        << translated_source;
   } else {
-#if __cpp_lib_string_contains
-    EXPECT_TRUE(translated_source.contains(expected_version_directive))
-#else
-    EXPECT_TRUE(translated_source.find(expected_version_directive) != std::string::npos)
-#endif
+    EXPECT_TRUE(base::Contains(translated_source, expected_version_directive))
         << "Translation was:\n"
         << translated_source;
   }
