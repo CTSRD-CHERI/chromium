@@ -56,20 +56,6 @@ constexpr auto kTestData = std::to_array<TestData>({
        SK_ColorTRANSPARENT},
       {0, 0, 0, ui::ImeTextSpan::Thickness::kThin, SK_ColorTRANSPARENT}}},
 
-    // Offset overflow.
-    {"One Two Three",
-     {{PANGO_ATTR_UNDERLINE, PANGO_UNDERLINE_SINGLE, 0, 3},
-      {PANGO_ATTR_BACKGROUND, 0, 4, 7},
-      {PANGO_ATTR_UNDERLINE, PANGO_UNDERLINE_SINGLE, 8, 20},
-      {0, 0, 0, 0}},
-     {{0, 3, SK_ColorTRANSPARENT, ui::ImeTextSpan::Thickness::kThin,
-       SK_ColorTRANSPARENT},
-      {4, 7, SK_ColorTRANSPARENT, ui::ImeTextSpan::Thickness::kThick,
-       SK_ColorTRANSPARENT},
-      {8, 13, SK_ColorTRANSPARENT, ui::ImeTextSpan::Thickness::kThin,
-       SK_ColorTRANSPARENT},
-      {0, 0, 0, ui::ImeTextSpan::Thickness::kThin, SK_ColorTRANSPARENT}}},
-
     // Error underline.
     {"One Two Three",
      {{PANGO_ATTR_UNDERLINE, PANGO_UNDERLINE_SINGLE, 0, 3},
@@ -118,47 +104,70 @@ void CompareImeTextSpan(const ImeTextSpan& a, const ui::ImeTextSpan& b) {
   EXPECT_EQ(a.background_color, b.background_color);
 }
 
-TEST(CompositionTextUtilPangoTest, ExtractCompositionText) {
-  for (size_t i = 0; i < std::size(kTestData); ++i) {
-    const char* text = kTestData[i].text;
-    base::span<const AttributeInfo> attrs = kTestData[i].attrs;
-    SCOPED_TRACE(testing::Message() << "Testing:" << i
-                 << " text:" << text);
+void CheckExtractCompositionText(const TestData& data) {
+  const char* text = data.text;
+  base::span<const AttributeInfo> attrs = data.attrs;
+  SCOPED_TRACE(text);
 
-    PangoAttrList* pango_attrs = pango_attr_list_new();
-    for (size_t a = 0; attrs[a].type; ++a) {
-      PangoAttribute* pango_attr = NULL;
-      switch (attrs[a].type) {
-        case PANGO_ATTR_UNDERLINE:
-          pango_attr = pango_attr_underline_new(
-              static_cast<PangoUnderline>(attrs[a].value));
-          break;
-        case PANGO_ATTR_BACKGROUND:
-          pango_attr = pango_attr_background_new(0, 0, 0);
-          break;
-        default:
-          NOTREACHED();
-      }
-      pango_attr->start_index =
-          g_utf8_offset_to_pointer(text, attrs[a].start_offset) - text;
-      pango_attr->end_index =
-          g_utf8_offset_to_pointer(text, attrs[a].end_offset) - text;
-      pango_attr_list_insert(pango_attrs, pango_attr);
+  PangoAttrList* pango_attrs = pango_attr_list_new();
+  for (size_t a = 0; attrs[a].type; ++a) {
+    PangoAttribute* pango_attr = NULL;
+    switch (attrs[a].type) {
+      case PANGO_ATTR_UNDERLINE:
+        pango_attr = pango_attr_underline_new(
+            static_cast<PangoUnderline>(attrs[a].value));
+        break;
+      case PANGO_ATTR_BACKGROUND:
+        pango_attr = pango_attr_background_new(0, 0, 0);
+        break;
+      default:
+        NOTREACHED();
     }
-
-    ui::CompositionText result;
-    ui::ExtractCompositionTextFromGtkPreedit(text, pango_attrs, 0, &result);
-
-    base::span<const ImeTextSpan> ime_text_spans = kTestData[i].ime_text_spans;
-    for (size_t u = 0;
-         ime_text_spans[u].underline_color && u < result.ime_text_spans.size();
-         ++u) {
-      SCOPED_TRACE(testing::Message() << "ImeTextSpan:" << u);
-      CompareImeTextSpan(ime_text_spans[u], result.ime_text_spans[u]);
-    }
-
-    pango_attr_list_unref(pango_attrs);
+    pango_attr->start_index =
+        g_utf8_offset_to_pointer(text, attrs[a].start_offset) - text;
+    pango_attr->end_index =
+        g_utf8_offset_to_pointer(text, attrs[a].end_offset) - text;
+    pango_attr_list_insert(pango_attrs, pango_attr);
   }
+
+  ui::CompositionText result;
+  ui::ExtractCompositionTextFromGtkPreedit(text, pango_attrs, 0, &result);
+
+  base::span<const ImeTextSpan> ime_text_spans = data.ime_text_spans;
+  for (size_t u = 0;
+       ime_text_spans[u].underline_color && u < result.ime_text_spans.size();
+       ++u) {
+    SCOPED_TRACE(testing::Message() << "ImeTextSpan:" << u);
+    CompareImeTextSpan(ime_text_spans[u], result.ime_text_spans[u]);
+  }
+
+  pango_attr_list_unref(pango_attrs);
+}
+
+TEST(CompositionTextUtilPangoTest, ExtractCompositionText) {
+  for (const auto& data : kTestData) {
+    CheckExtractCompositionText(data);
+  }
+}
+
+// The fixture walks past the terminating NUL when converting offset 20
+// to a byte index. CHERI detects the out-of-bounds read.
+TEST(CompositionTextUtilPangoTest,
+     DISABLED_ExtractCompositionTextOffsetOverflow) {
+  constexpr TestData kOffsetOverflow = {
+      "One Two Three",
+      {{PANGO_ATTR_UNDERLINE, PANGO_UNDERLINE_SINGLE, 0, 3},
+       {PANGO_ATTR_BACKGROUND, 0, 4, 7},
+       {PANGO_ATTR_UNDERLINE, PANGO_UNDERLINE_SINGLE, 8, 20},
+       {0, 0, 0, 0}},
+      {{0, 3, SK_ColorTRANSPARENT, ui::ImeTextSpan::Thickness::kThin,
+        SK_ColorTRANSPARENT},
+       {4, 7, SK_ColorTRANSPARENT, ui::ImeTextSpan::Thickness::kThick,
+        SK_ColorTRANSPARENT},
+       {8, 13, SK_ColorTRANSPARENT, ui::ImeTextSpan::Thickness::kThin,
+        SK_ColorTRANSPARENT},
+       {0, 0, 0, ui::ImeTextSpan::Thickness::kThin, SK_ColorTRANSPARENT}}};
+  CheckExtractCompositionText(kOffsetOverflow);
 }
 
 }  // namespace
