@@ -545,26 +545,26 @@ viz_component("service") {
       ]
     }
 
-    # TODO(crbug.com/40193891): ideally, ozone_platform_x11 should not be used outside
-    # ui/ozone.
-    if (ozone_platform_x11) {
-      sources += [
-        "display_embedder/skia_output_device_x11.cc",
-        "display_embedder/skia_output_device_x11.h",
-      ]
-
-      libs = [ "xshmfence" ]
-
-      deps += [
-        "//ui/base/x",
-        "//ui/events/platform/x11",
-        "//ui/gfx/x",
-      ]
-    }
-
     if (is_chromeos && use_v4l2_codec) {
       deps += [ "//media/gpu/chromeos:common" ]
     }
+  }
+
+  # TODO(crbug.com/40193891): ideally, ozone_platform_x11 should not be used outside
+  # ui/ozone.
+  if (ozone_platform_x11 && (enable_vulkan || skia_use_dawn)) {
+    sources += [
+      "display_embedder/skia_output_device_x11.cc",
+      "display_embedder/skia_output_device_x11.h",
+    ]
+
+    libs = [ "xshmfence" ]
+
+    deps += [
+      "//ui/base/x",
+      "//ui/events/platform/x11",
+      "//ui/gfx/x",
+    ]
   }
 
   if (skia_use_dawn) {
