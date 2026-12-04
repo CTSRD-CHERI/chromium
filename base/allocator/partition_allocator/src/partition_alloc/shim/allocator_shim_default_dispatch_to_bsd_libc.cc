@@ -57,6 +57,15 @@ void* LibcCalloc(size_t n, size_t size, void* context) {
   return __calloc(n, size);
 }
 
+void* LibcUncheckedCalloc(size_t n, size_t size, void* context) {
+  const auto total = partition_alloc::internal::base::CheckMul(n, size);
+  if (!total.IsValid() || total.ValueOrDie() >= kMaxAllowedSize) [[unlikely]] {
+    return nullptr;
+  }
+
+  return __calloc(n, size);
+}
+
 void* LibcRealloc(void* address, size_t size, void* context) {
   if (size >= kMaxAllowedSize) [[unlikely]] {
     base::TerminateBecauseOutOfMemory(size);
@@ -87,7 +96,7 @@ const AllocatorDispatch AllocatorDispatch::default_dispatch = {
     &LibcMalloc,          /* alloc_function */
     &LibcUncheckedMalloc, /* alloc_unchecked_function */
     &LibcCalloc,          /* alloc_zero_initialized_function */
-    nullptr,              /* alloc_zero_initialized_unchecked_function */
+    &LibcUncheckedCalloc, /* alloc_zero_initialized_unchecked_function */
     &LibcMemalign,        /* alloc_aligned_function */
     &LibcRealloc,         /* realloc_function */
     nullptr,              /* realloc_unchecked_function */
