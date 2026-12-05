@@ -52,11 +52,14 @@
 
 #if BUILDFLAG(USE_DAWN)
 #include "gpu/command_buffer/service/dawn_context_provider.h"
-#include "gpu/command_buffer/service/shared_image/dawn_ozone_image_representation.h"
 #include "gpu/command_buffer/service/shared_image/skia_graphite_dawn_image_representation.h"
 #include "third_party/skia/include/gpu/graphite/Context.h"
 #include "third_party/skia/include/gpu/graphite/Recorder.h"
 #endif  // BUILDFLAG(USE_DAWN)
+
+#if BUILDFLAG(USE_DAWN) && BUILDFLAG(DAWN_ENABLE_BACKEND_VULKAN)
+#include "gpu/command_buffer/service/shared_image/dawn_ozone_image_representation.h"
+#endif
 
 namespace gpu {
 namespace {
@@ -156,7 +159,7 @@ std::unique_ptr<DawnImageRepresentation> OzoneImageBacking::ProduceDawn(
   // Creating a representation in GPU is not allowed when usage is CPU only.
   CHECK(!(usage().Has(SHARED_IMAGE_USAGE_CPU_ONLY_READ_WRITE)));
 
-#if BUILDFLAG(USE_DAWN)
+#if BUILDFLAG(USE_DAWN) && BUILDFLAG(DAWN_ENABLE_BACKEND_VULKAN)
   wgpu::TextureFormat webgpu_format = ToDawnFormat(format());
   if (webgpu_format == wgpu::TextureFormat::Undefined) {
     return nullptr;
@@ -165,7 +168,7 @@ std::unique_ptr<DawnImageRepresentation> OzoneImageBacking::ProduceDawn(
   return std::make_unique<DawnOzoneImageRepresentation>(
       manager, this, tracker, device, webgpu_format, std::move(view_formats),
       pixmap_);
-#else  // !BUILDFLAG(USE_DAWN)
+#else
   return nullptr;
 #endif
 }

@@ -30,6 +30,7 @@ buildflag_header("buildflags") {
   header = "buildflags.h"
   flags = [
     "DAWN_ENABLE_BACKEND_OPENGLES=$dawn_enable_opengles",
+    "DAWN_ENABLE_BACKEND_VULKAN=$dawn_enable_vulkan",
     "ENABLE_SWIFTSHADER=$enable_swiftshader",
     "USE_DAWN=$use_dawn",
     "USE_STATIC_ANGLE=$use_static_angle",

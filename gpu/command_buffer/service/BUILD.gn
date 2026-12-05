@@ -511,7 +511,7 @@ target(link_target_type, "gles2_sources") {
         "shared_image/dawn_gl_texture_representation.h",
       ]
     }
-    if (use_ozone) {
+    if (use_ozone && dawn_enable_vulkan) {
       sources += [
         "shared_image/dawn_ozone_image_representation.cc",
         "shared_image/dawn_ozone_image_representation.h",
