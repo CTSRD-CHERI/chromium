@@ -6,6 +6,15 @@
 
 #include <sys/mman.h>
 
+#if BASE_USE_MAPPED_PROTECTED_MEMORY
+#include <cheri/cheric.h>
+
+#include <algorithm>
+#include <bit>
+
+#include "base/numerics/checked_math.h"
+#endif
+
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_BSD)
 #include <sys/resource.h>
 #endif  // BUILDFLAG(IS_LINUX)
@@ -20,7 +29,112 @@
 
 namespace base {
 
-#if BUILDFLAG(PROTECTED_MEMORY_ENABLED)
+#if BASE_USE_MAPPED_PROTECTED_MEMORY
+namespace internal {
+namespace {
+
+extern "C" {
+extern const char __start_protected_memory_keys[];
+extern const char __stop_protected_memory_keys[];
+}
+
+// Keep VM authority and writer counts on a separate page. Only the bounded
+// payload capability, with VM authority removed, is handed to callers.
+struct Mapping {
+  const void* key;
+  Mapping* next;
+  void* vm_payload;
+  void* payload;
+  size_t length;
+  size_t writers;
+};
+
+// ProtectedMemory keys have static lifetime. Keep their mappings for the
+// lifetime of the process, including for CPU::GetInstanceNoAllocation().
+struct Mappings {
+  Lock lock;
+  Mapping* head GUARDED_BY(lock) = nullptr;
+
+  Mapping* Find(const void* key) EXCLUSIVE_LOCKS_REQUIRED(lock) {
+    for (Mapping* entry = head; entry; entry = entry->next) {
+      if (entry->key == key) {
+        return entry;
+      }
+    }
+    return nullptr;
+  }
+};
+
+Mappings& GetMappings() {
+  static NoDestructor<Mappings> mappings;
+  return *mappings;
+}
+
+}  // namespace
+
+void* AcquireProtectedMapping(const void* key,
+                              size_t size,
+                              size_t alignment,
+                              void (*construct)(void*)) {
+  CHECK_GE(reinterpret_cast<uintptr_t>(key),
+           reinterpret_cast<uintptr_t>(__start_protected_memory_keys));
+  CHECK_LT(reinterpret_cast<uintptr_t>(key),
+           reinterpret_cast<uintptr_t>(__stop_protected_memory_keys));
+  auto& mappings = GetMappings();
+  AutoLock guard(mappings.lock);
+  Mapping* mapping = mappings.Find(key);
+  if (!mapping) {
+    const size_t page = GetPageSize();
+    // Align the payload for T, page protection, and CHERI compressed bounds.
+    const size_t bounds_alignment =
+        -__builtin_cheri_representable_alignment_mask(size);
+    alignment = std::max({alignment, page, bounds_alignment});
+    const size_t length =
+        bits::AlignDown<size_t>(CheckAdd(size, page - 1).ValueOrDie(), page);
+    const size_t total = CheckAdd(alignment, length).ValueOrDie();
+    constexpr int kReadWrite = PROT_READ | PROT_WRITE;
+    void* region =
+        mmap(nullptr, total, kReadWrite | PROT_MAX(kReadWrite),
+             MAP_PRIVATE | MAP_ANON | MAP_ALIGNED(std::countr_zero(alignment)),
+             -1, 0);
+    PCHECK(region != MAP_FAILED);
+    void* vm_payload = UNSAFE_TODO(static_cast<char*>(region) + alignment);
+    void* payload = cheri_perms_clear(cheri_bounds_set(vm_payload, size),
+                                      CHERI_PERM_SW_VMEM);
+    construct(payload);
+    mapping = new (region)
+        Mapping{key, mappings.head, vm_payload, payload, length, 1};
+    mappings.head = mapping;
+  } else {
+    if (mapping->writers == 0) {
+      PCHECK(mprotect(mapping->vm_payload, mapping->length,
+                      PROT_READ | PROT_WRITE) == 0);
+    }
+    ++mapping->writers;
+  }
+  return mapping->payload;
+}
+
+void ReleaseProtectedMapping(const void* key) {
+  auto& mappings = GetMappings();
+  AutoLock guard(mappings.lock);
+  Mapping* mapping = mappings.Find(key);
+  CHECK(mapping && mapping->writers);
+  if (--mapping->writers == 0) {
+    PCHECK(mprotect(mapping->vm_payload, mapping->length, PROT_READ) == 0);
+  }
+}
+
+const void* ReadProtectedMapping(const void* key) {
+  auto& mappings = GetMappings();
+  AutoLock guard(mappings.lock);
+  Mapping* mapping = mappings.Find(key);
+  CHECK(mapping);
+  return mapping->payload;
+}
+
+}  // namespace internal
+#elif BUILDFLAG(PROTECTED_MEMORY_ENABLED)
 namespace {
 
 bool SetMemory(void* start, void* end, int prot) {

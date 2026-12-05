@@ -90,8 +90,20 @@
 #include "base/thread_annotations.h"
 #include "build/build_config.h"
 
+#if BUILDFLAG(PROTECTED_MEMORY_ENABLED) && BUILDFLAG(IS_FREEBSD) && \
+    defined(__CHERI_PURE_CAPABILITY__)
+#define BASE_USE_MAPPED_PROTECTED_MEMORY 1
+#else
+#define BASE_USE_MAPPED_PROTECTED_MEMORY 0
+#endif
+
 #if BUILDFLAG(PROTECTED_MEMORY_ENABLED)
-#if BUILDFLAG(IS_WIN)
+#if BASE_USE_MAPPED_PROTECTED_MEMORY
+// The read-only section contains only the identities of the mapped objects.
+#define DECLARE_PROTECTED_DATA constinit const
+#define DEFINE_PROTECTED_DATA \
+  constinit const __attribute__((section("protected_memory_keys")))
+#elif BUILDFLAG(IS_WIN)
 // Define a read-write prot section. The $a, $mem, and $z 'sub-sections' are
 // merged alphabetically so $a and $z are used to define the start and end of
 // the protected memory section, and $mem holds protected variables.
@@ -185,7 +197,7 @@ namespace internal {
 template <typename T>
 class ProtectedDataHolder {
  public:
-  consteval ProtectedDataHolder() = default;
+  constexpr ProtectedDataHolder() = default;
 
   T& GetReference() LIFETIME_BOUND { return *GetPointer(); }
   const T& GetReference() const LIFETIME_BOUND { return *GetPointer(); }
@@ -219,6 +231,75 @@ class ProtectedDataHolder {
 
 }  // namespace internal
 
+#if BASE_USE_MAPPED_PROTECTED_MEMORY
+namespace internal {
+BASE_EXPORT void* AcquireProtectedMapping(const void* key,
+                                          size_t size,
+                                          size_t alignment,
+                                          void (*construct)(void*));
+BASE_EXPORT void ReleaseProtectedMapping(const void* key);
+BASE_EXPORT const void* ReadProtectedMapping(const void* key);
+}  // namespace internal
+
+template <typename T>
+class ProtectedMemory {
+ public:
+  static_assert(std::is_trivially_destructible_v<T>);
+  constexpr ProtectedMemory() = default;
+  ProtectedMemory(const ProtectedMemory&) = delete;
+  ProtectedMemory& operator=(const ProtectedMemory&) = delete;
+
+  const T& operator*() const { return *operator->(); }
+  const T* operator->() const {
+    return static_cast<const internal::ProtectedDataHolder<T>*>(
+               internal::ReadProtectedMapping(this))
+        ->GetPointer();
+  }
+};
+
+template <typename T>
+class AutoWritableMemory {
+ public:
+  explicit AutoWritableMemory(const ProtectedMemory<T>& object)
+      : object_(object),
+        holder_(*static_cast<Holder*>(internal::AcquireProtectedMapping(
+            &object,
+            sizeof(Holder),
+            alignof(Holder),
+            [](void* p) { std::construct_at(static_cast<Holder*>(p)); }))) {}
+  ~AutoWritableMemory() { internal::ReleaseProtectedMapping(&*object_); }
+
+  AutoWritableMemory(const AutoWritableMemory&) = delete;
+  AutoWritableMemory& operator=(const AutoWritableMemory&) = delete;
+
+  T& GetProtectedData() { return holder_->GetReference(); }
+  T* GetProtectedDataPtr() { return holder_->GetPointer(); }
+
+  template <typename... U>
+  void emplace(U&&... args) {
+    holder_->emplace(std::forward<U>(args)...);
+  }
+
+ private:
+  using Holder = internal::ProtectedDataHolder<T>;
+  const raw_ref<const ProtectedMemory<T>> object_;
+  const raw_ref<Holder> holder_;
+};
+
+class ProtectedMemoryInitializer {
+ public:
+  template <typename T, typename... U>
+  explicit ProtectedMemoryInitializer(const ProtectedMemory<T>& object,
+                                      U&&... args) {
+    AutoWritableMemory writer(object);
+    writer.emplace(std::forward<U>(args)...);
+  }
+
+  ProtectedMemoryInitializer(const ProtectedMemoryInitializer&) = delete;
+  ProtectedMemoryInitializer& operator=(const ProtectedMemoryInitializer&) =
+      delete;
+};
+#else
 // The wrapper class for data of type `T` which is to be stored in protected
 // memory. `ProtectedMemory` provides improved type safety in conjunction with
 // the other classes, although the basic mechanisms like unlocking and
@@ -522,6 +603,8 @@ class ProtectedMemoryInitializer {
 #endif
   }
 };
+
+#endif  // BASE_USE_MAPPED_PROTECTED_MEMORY
 
 }  // namespace base
 

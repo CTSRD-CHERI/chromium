@@ -17,6 +17,10 @@
 #include "build/build_config.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
+#if BASE_USE_MAPPED_PROTECTED_MEMORY
+#include <cheri/cheric.h>
+#endif
+
 namespace base {
 namespace {
 
@@ -130,8 +134,55 @@ DEFINE_PROTECTED_DATA ProtectedMemory<Data> g_not_writable;
 
 TEST(ProtectedMemoryDeathTest, AccessWithoutWriteAccessCrashes) {
   static ProtectedMemoryInitializer initializer_explicit_value(g_not_writable);
+  Data* saved;
+  {
+    AutoWritableMemory writer(g_not_writable);
+    saved = writer.GetProtectedDataPtr();
+  }
+  VerifyInstanceIsNotWriteable(*saved);
+#if !BASE_USE_MAPPED_PROTECTED_MEMORY
   VerifyInstanceIsNotWriteable(g_not_writable);
+#endif
 }
+
+#if BASE_USE_MAPPED_PROTECTED_MEMORY
+struct alignas(65536) AlignedData {
+  const int* value;
+};
+DEFINE_PROTECTED_DATA ProtectedMemory<AlignedData> g_aligned_data;
+
+TEST(ProtectedMemoryTest, MappingPreservesAlignmentAndCapabilityValues) {
+  static const int value = 42;
+  static ProtectedMemoryInitializer initializer(g_aligned_data,
+                                                AlignedData{&value});
+  EXPECT_EQ(g_aligned_data->value, &value);
+  EXPECT_EQ(*g_aligned_data->value, 42);
+  AutoWritableMemory writer(g_aligned_data);
+  auto* ptr = writer.GetProtectedDataPtr();
+  EXPECT_EQ(reinterpret_cast<uintptr_t>(ptr) % alignof(AlignedData), 0u);
+  EXPECT_EQ(cheri_perms_get(ptr) & CHERI_PERM_SW_VMEM, 0u);
+}
+
+DEFINE_PROTECTED_DATA ProtectedMemory<Data> g_other_object;
+
+TEST(ProtectedMemoryDeathTest, MappingsHaveIndependentWriterLifetimes) {
+  static ProtectedMemoryInitializer first(g_not_writable);
+  static ProtectedMemoryInitializer second(g_other_object);
+  AutoWritableMemory outer(g_not_writable);
+  {
+    AutoWritableMemory inner(g_not_writable);
+    inner.GetProtectedData().bar = 7;
+  }
+  outer.GetProtectedData().bar = 8;
+  Data* saved;
+  {
+    AutoWritableMemory writer(g_other_object);
+    saved = writer.GetProtectedDataPtr();
+  }
+  EXPECT_CHECK_DEATH_WITH(saved->bar = 9, "");
+  EXPECT_EQ(g_not_writable->bar, 8);
+}
+#endif
 
 TEST(ProtectedMemoryDeathTest, FailsIfDefinedOutsideOfProtectMemoryRegion) {
   ProtectedMemory<Data> data;
