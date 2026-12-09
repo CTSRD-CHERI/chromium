@@ -7,6 +7,7 @@
 
 from __future__ import print_function
 
+import argparse
 import os
 import re
 import shlex
@@ -113,7 +114,7 @@ def CopyConfigs(src_dir, dest_dir):
         shutil.copy(asm_file, dest_dir)
 
 
-def GenerateConfig(config_dir, env, special_args=[]):
+def GenerateConfig(config_dir, env, special_args=[], probe_affinity=False):
     temp_dir = tempfile.mkdtemp()
     PrintAndCheckCall(MESON + ['setup'] + DEFAULT_BUILD_ARGS + special_args +
                       [temp_dir],
@@ -131,10 +132,11 @@ def GenerateConfig(config_dir, env, special_args=[]):
             (r'(#define _WIN32_WINNT .*)',
              r'// \1 -- Windows version is controlled by Chromium'),
 
+        ] + ([] if probe_affinity else [
             # Android doesn't have pthread_{get,set}affinity_np.
             (r'(#define HAVE_PTHREAD_(GET|SET)AFFINITY_NP \d{1,2})',
              r'// \1 -- Controlled by Chomium'),
-        ])
+        ]))
 
     config_asm_path = os.path.join(temp_dir, 'config.asm')
     if (os.path.exists(config_asm_path)):
@@ -213,6 +215,15 @@ def GenerateVersion(version_dir, env):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--freebsd-arm64-purecap', action='store_true',
+                        help='generate only the Morello config using SDK tools on PATH')
+    if parser.parse_args().freebsd_arm64_purecap:
+        GenerateConfig('config/freebsd/arm64-purecap', os.environ,
+                       ['--cross-file', '../crossfiles/freebsd-arm64-purecap.crossfile',
+                        '-Denable_asm=false'], probe_affinity=True)
+        return
+
     linux_env = os.environ
     linux_env['CC'] = 'clang'
 

@@ -1,0 +1,12 @@
+# Put the Morello SDK bin directory first on PATH. Its Clang configuration
+# selects the purecap ABI and the corresponding CheriBSD sysroot.
+[binaries]
+c = ['clang', '--config=cheribsd-morello-purecap.cfg', '--target=aarch64c-unknown-freebsd', '-D_FILE_OFFSET_BITS=64']
+ar = 'llvm-ar'
+strip = 'llvm-strip'
+
+[host_machine]
+system = 'freebsd'
+cpu_family = 'aarch64'
+cpu = 'morello'
+endian = 'little'
