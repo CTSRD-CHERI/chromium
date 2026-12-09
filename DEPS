@@ -462,7 +462,7 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling crabbyavif
   # and whatever else without interference from each other.
-  'crabbyavif_revision': '41795bec389819132cc1d169e9fd46da0e3c362d',
+  'crabbyavif_revision': '4aef1de3c9dfa5bfd2aac23f42f142e4e69c40e4',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling Speedometer main
   # and whatever else without interference from each other.
