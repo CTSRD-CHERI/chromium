@@ -318,7 +318,7 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling V8
   # and whatever else without interference from each other.
-  'v8_revision': '4d25ec017a3d17be53931b9673b40f2d3c631407',
+  'v8_revision': '1783d730b99e641f1a8f4d2e970adefbace5fa94',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling ANGLE
   # and whatever else without interference from each other.
@@ -2954,7 +2954,7 @@ deps = {
   'src/third_party/vulkan-validation-layers/src': '{chromium_cheri_git}/Vulkan-ValidationLayers@96096fbb0b4d5f36d3a9aea6c46c0e7eac992038',
 
   'src/third_party/vulkan_memory_allocator':
-    Var('chromium_git') + '/external/github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git' + '@' + 'cb0597213b0fcb999caa9ed08c2f88dc45eb7d50',
+    Var('chromium_cheri_git') + '/VulkanMemoryAllocator.git' + '@' + 'dbb3ddee75dedad18d148619778a2729a1c2e2e1',
 
   # Display server protocol for Linux.
   'src/third_party/wayland/src': {
