@@ -250,6 +250,10 @@ vars = {
   # against ToT LLVM, instead of downloading the prebuilt pinned revision.
   'rust_force_head_revision': False,
 
+  # Download the Morello Rust toolchain used for CheriBSD purecap builds.
+  # Enable with custom_vars in .gclient.
+  'checkout_morello_rust': False,
+
   # Make Dawn skip its standalone dependencies
   'dawn_standalone': False,
 
@@ -1025,7 +1029,7 @@ deps = {
   'src/third_party/rust-toolchain': {
     'dep_type': 'gcs',
     'bucket': 'chromium-browser-clang',
-    'condition': 'not rust_force_head_revision',
+    'condition': 'not rust_force_head_revision and not checkout_morello_rust',
     'objects': [
       {
         'object_name': 'Linux_x64/rust-toolchain-a4cfac7093a1c1c7fbdb6bc75d6b6dc4d385fc69-2-llvmorg-22-init-17020-gbd1bd178.tar.xz',
@@ -4205,6 +4209,13 @@ hooks = [
                '--llvm-force-head-revision',
                '--entire-toolchain',
                '--skip-test'],
+  },
+  {
+    # Install the pinned Morello Rust compiler and purecap standard library.
+    'name': 'morello_rust_toolchain',
+    'pattern': '.',
+    'condition': 'checkout_morello_rust and not rust_force_head_revision and host_os == "linux" and host_cpu == "x64"',
+    'action': ['python3', 'src/tools/rust/install_morello_rust.py'],
   },
   {
     # Update LASTCHANGE.
