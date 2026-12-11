@@ -1,0 +1,65 @@
+name: Morello Chromium
+
+on:
+  push:
+    branches:
+      - 145.0.7632.159-cheriabi
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: morello-chromium-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: [self-hosted, linux, x64, morello]
+    timeout-minutes: 720
+    env:
+      CHERI_HOME: ${{ vars.CHERI_HOME }}
+      RUST_BINDGEN_ROOT: ${{ vars.RUST_BINDGEN_ROOT }}
+      SNAPSHOT_REMOTE_HOST: ${{ vars.SNAPSHOT_REMOTE_HOST }}
+      SNAPSHOT_REMOTE_SSH_KEY: ${{ vars.SNAPSHOT_REMOTE_SSH_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+          persist-credentials: false
+          clean: false
+
+      - name: Check runner prerequisites
+        run: |
+          set -euo pipefail
+          command -v gclient
+          command -v gn
+          command -v autoninja
+          test -x "$CHERI_HOME/output/morello-sdk/bin/clang"
+          test -d "$CHERI_HOME/output/rootfs-morello-purecap/usr/lib"
+          test -x "$RUST_BINDGEN_ROOT"
+          test -n "$SNAPSHOT_REMOTE_HOST"
+          test -r "$SNAPSHOT_REMOTE_SSH_KEY"
+
+      - name: Sync Chromium dependencies and Morello Rust
+        run: |
+          set -euo pipefail
+          gclient config --unmanaged --name=src \
+            --custom-var=checkout_nacl=False \
+            --custom-var=checkout_morello_rust=True \
+            https://github.com/CTSRD-CHERI/chromium.git
+          gclient sync --jobs=16
+          test -x src/third_party/rust-toolchain/bin/rustc
+          src/third_party/rust-toolchain/bin/rustc -V
+
+      - name: Generate Release build
+        working-directory: src
+        run: |
+          set -euo pipefail
+          mkdir -p out/Release
+          cp tools/ci/morello_release_args.gn out/Release/args.gn
+          gn gen out/Release
+
+      - name: Build Chromium
+        working-directory: src
+        run: autoninja -C out/Release chrome
