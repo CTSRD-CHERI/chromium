@@ -1242,6 +1242,9 @@ bool PartitionRoot::TryReallocInPlaceForDirectMap(
 #endif
 
   size_t raw_size = AdjustSizeForExtrasAdd(requested_size);
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+  raw_size = AdjustSizeForBounds(raw_size);
+#endif
   auto* extent = DirectMapExtent::FromSlotSpanMetadata(slot_span);
   size_t current_reservation_size = extent->reservation_size;
   // Calculate the new reservation size the way PartitionDirectMap() would, but
@@ -1391,6 +1394,9 @@ bool PartitionRoot::TryReallocInPlaceForNormalBuckets(
 #endif  // PA_BUILDFLAG(ENABLE_BACKUP_REF_PTR_SUPPORT) &&
         // PA_BUILDFLAG(DCHECKS_ARE_ON)
     size_t new_raw_size = AdjustSizeForExtrasAdd(new_size);
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+    new_raw_size = AdjustSizeForBounds(new_raw_size);
+#endif
     slot_span->SetRawSize(new_raw_size);
 #if PA_BUILDFLAG(ENABLE_BACKUP_REF_PTR_SUPPORT) && PA_BUILDFLAG(DCHECKS_ARE_ON)
     if (brp_enabled()) [[likely]] {
@@ -1406,8 +1412,13 @@ bool PartitionRoot::TryReallocInPlaceForNormalBuckets(
     // raw size (otherwise we wouldn't know where to look for it later).
 #if PA_BUILDFLAG(USE_PARTITION_COOKIE)
     if (settings.use_cookie) {
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+      auto* cookie_object = slot_start.Tag().ToObject();
+#else
+      auto* cookie_object = static_cast<unsigned char*>(object);
+#endif
       internal::PartitionCookieWriteValue(PA_UNSAFE_TODO(
-          static_cast<unsigned char*>(object) + GetSlotUsableSize(slot_span)));
+          cookie_object + GetSlotUsableSize(slot_span)));
     }
 #endif  // PA_BUILDFLAG(USE_PARTITION_COOKIE)
   }

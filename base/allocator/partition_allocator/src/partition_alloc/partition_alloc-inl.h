@@ -13,6 +13,7 @@
 #include "partition_alloc/partition_alloc_base/compiler_specific.h"
 #include "partition_alloc/partition_alloc_base/cxx_wrapper/algorithm.h"
 #include "partition_alloc/partition_alloc_config.h"
+#include "partition_alloc/partition_address_space.h"
 #include "partition_alloc/random.h"
 #include "partition_alloc/tagging.h"
 #include "partition_alloc/thread_isolation/thread_isolation.h"
@@ -74,7 +75,11 @@ PA_ALWAYS_INLINE void DebugMemset(void* ptr, int value, size_t size) {
 #endif  // PA_BUILDFLAG(EXPENSIVE_DCHECKS_ARE_ON)
 
 PA_ALWAYS_INLINE uintptr_t ObjectInnerPtr2Addr(const void* ptr) {
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+  return PartitionAddressSpace::RederiveFromPool(UntagPtr(ptr));
+#else
   return UntagPtr(ptr);
+#endif
 }
 
 // In order to resolve circular dependencies, define template method:

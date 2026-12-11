@@ -7,6 +7,9 @@ import("//build/config/cheri.gni")
 import("../../partition_alloc.gni")
 import("buildflag_header.gni")
 
+assert(!enable_allocator_bounds || is_cheri,
+       "Allocator bounds require a CHERI target")
+
 # //build_overrides/partition_alloc.gni should define partition_alloc_{
 # add,remove}_configs. But if not defined (e.g. the embedder misses the config),
 # define them here.
@@ -143,6 +146,7 @@ pa_buildflag_header("buildflags") {
     "DCHECKS_ARE_ON=$partition_alloc_dchecks_are_on",
     "DCHECK_IS_CONFIGURABLE=$dcheck_is_configurable",
     "ENABLE_ALLOCATOR_SHIM_PARTITION_ALLOC_DISPATCH_WITH_ADVANCED_CHECKS_SUPPORT=$enable_allocator_shim_partition_alloc_dispatch_with_advanced_checks_support",
+    "ENABLE_ALLOCATOR_BOUNDS=$enable_allocator_bounds",
     "ENABLE_BACKUP_REF_PTR_FEATURE_FLAG=$enable_backup_ref_ptr_feature_flag",
     "ENABLE_BACKUP_REF_PTR_INSTANCE_TRACER=$enable_backup_ref_ptr_instance_tracer",
     "ENABLE_BACKUP_REF_PTR_SLOW_CHECKS=$enable_backup_ref_ptr_slow_checks",

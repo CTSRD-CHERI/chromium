@@ -125,7 +125,13 @@ declare_args() {
   # 2.  On NaCl (through this declaration), where PartitionAlloc doesn't
   #     build at all.
   use_partition_alloc = use_partition_alloc_default && is_clang_or_gcc
+
+  # Bound returned PartitionAlloc objects on CHERI purecap targets.
+  enable_allocator_bounds = false
 }
+
+assert(!enable_allocator_bounds || use_partition_alloc,
+       "Allocator bounds require PartitionAlloc")
 
 if (!is_clang_or_gcc) {
   assert(!use_partition_alloc,

@@ -138,6 +138,16 @@ class PA_COMPONENT_EXPORT(PARTITION_ALLOC) PartitionAddressSpace {
                     .base_mask = base_mask,
                     .offset = address - base};
   }
+
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+  // Object capabilities are narrowed before leaving PartitionAlloc. Use the
+  // allocator's pool capability for metadata and slot accesses on free.
+  PA_ALWAYS_INLINE static uintptr_t RederiveFromPool(uintptr_t address) {
+    uintptr_t base = GetPoolInfo(address).base;
+    return __builtin_cheri_address_set(base,
+                                       __builtin_cheri_address_get(address));
+  }
+#endif
   PA_ALWAYS_INLINE static constexpr size_t ConfigurablePoolMaxSize() {
     return kConfigurablePoolMaxSize;
   }

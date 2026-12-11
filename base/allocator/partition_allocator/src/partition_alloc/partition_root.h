@@ -835,6 +835,22 @@ struct alignas(64) PA_COMPONENT_EXPORT(PARTITION_ALLOC) PartitionRoot {
     return size - settings.extras_size;
   }
 
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+  PA_ALWAYS_INLINE static size_t AdjustSizeForBounds(size_t size) {
+    return __builtin_cheri_round_representable_length(size);
+  }
+
+  PA_ALWAYS_INLINE static void* BoundObject(void* object, size_t size) {
+    // Realloc may pass an object capability with its old, narrower bounds.
+    uintptr_t address = internal::PartitionAddressSpace::RederiveFromPool(
+        reinterpret_cast<uintptr_t>(object));
+    void* bounded = __builtin_cheri_bounds_set_exact(
+        reinterpret_cast<void*>(address), AdjustSizeForBounds(size));
+    PA_CHECK(__builtin_cheri_tag_get(bounded));
+    return bounded;
+  }
+#endif
+
 #if PA_BUILDFLAG(ENABLE_BACKUP_REF_PTR_SUPPORT)
   bool brp_enabled() const { return settings.brp_enabled_; }
 #endif  // PA_BUILDFLAG(ENABLE_BACKUP_REF_PTR_SUPPORT)
@@ -2330,6 +2346,9 @@ PA_ALWAYS_INLINE void* PartitionRoot::AllocInternalNoHooks(
   // 3. Handle cookie/in-slot metadata, zero allocation if required
 
   size_t raw_size = AdjustSizeForExtrasAdd(requested_size);
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+  raw_size = AdjustSizeForBounds(raw_size);
+#endif
   PA_CHECK(raw_size >= requested_size);  // check for overflows
 
   // We should avoid calling `GetBucketDistribution()` repeatedly in the
@@ -2471,7 +2490,11 @@ PA_ALWAYS_INLINE void* PartitionRoot::AllocInternalNoHooks(
   }
 #endif  // PA_BUILDFLAG(ENABLE_BACKUP_REF_PTR_SUPPORT)
 
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+  return BoundObject(object, requested_size);
+#else
   return object;
+#endif
 }
 
 template <AllocFlags flags>
@@ -2594,6 +2617,14 @@ PA_ALWAYS_INLINE void* PartitionRoot::AlignedAllocInline(
   // No need to MTE-untag, as it doesn't change alignment.
   PA_CHECK(!(reinterpret_cast<uintptr_t>(object) & (alignment - 1)));
 
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+  // The internal request may be larger to satisfy alignment. Limit the
+  // capability returned to the caller's original requested size.
+  if (object && IsManagedByPartitionAlloc(
+                    reinterpret_cast<uintptr_t>(object))) {
+    return BoundObject(object, requested_size);
+  }
+#endif
   return object;
 }
 
@@ -2664,13 +2695,21 @@ void* PartitionRoot::ReallocInline(void* ptr,
             CreateFreeNotificationData(ptr),
             CreateAllocationNotificationData(ptr, new_size, type_name));
       }
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+      return BoundObject(ptr, new_size);
+#else
       return ptr;
+#endif
     }
 
     if (!tried_in_place_for_direct_map) [[likely]] {
       if (old_root->TryReallocInPlaceForNormalBuckets(ptr, slot_span,
                                                       new_size)) {
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+        return BoundObject(ptr, new_size);
+#else
         return ptr;
+#endif
       }
     }
   }
@@ -2700,7 +2739,17 @@ void* PartitionRoot::ReallocInline(void* ptr,
     internal::PartitionExcessiveAllocationSize(new_size);
   }
 
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+  void* copy_from = ptr;
+  if (!overridden) {
+    copy_from = reinterpret_cast<void*>(
+        internal::PartitionAddressSpace::RederiveFromPool(
+            reinterpret_cast<uintptr_t>(ptr)));
+  }
+  PA_UNSAFE_TODO(memcpy(ret, copy_from, std::min(old_usable_size, new_size)));
+#else
   PA_UNSAFE_TODO(memcpy(ret, ptr, std::min(old_usable_size, new_size)));
+#endif
   FreeInUnknownRoot<free_flags>(
       ptr);  // Implicitly protects the old ptr on MTE systems.
   return ret;
@@ -2719,6 +2768,9 @@ PartitionRoot::AllocationCapacityFromRequestedSize(size_t size) const {
 #else
   PA_DCHECK(PartitionRoot::initialized);
   size = AdjustSizeForExtrasAdd(size);
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+  size = AdjustSizeForBounds(size);
+#endif
   auto& bucket = bucket_at(SizeToBucketIndex(size, GetBucketDistribution()));
   PA_DCHECK(!bucket.slot_size || bucket.slot_size >= size);
   PA_DCHECK(!(bucket.slot_size % internal::kAlignment));

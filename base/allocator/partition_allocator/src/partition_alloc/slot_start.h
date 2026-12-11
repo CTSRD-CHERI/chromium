@@ -15,6 +15,7 @@
 #include <type_traits>
 
 #include "partition_alloc/partition_alloc_base/compiler_specific.h"
+#include "partition_alloc/partition_address_space.h"
 #include "partition_alloc/partition_dcheck_helper.h"
 #include "partition_alloc/tagging.h"
 
@@ -85,6 +86,9 @@ class SlotStart {
   // no check at all and faster.
   static SlotStart Checked(uintptr_t tagged_address,
                            const PartitionRoot* root) {
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+    tagged_address = PartitionAddressSpace::RederiveFromPool(tagged_address);
+#endif
     SlotStart ret(tagged_address);
     ret.Check(root);
     return ret;
@@ -98,7 +102,12 @@ class SlotStart {
     return SlotStart(tagged_address);
   }
   PA_ALWAYS_INLINE static constexpr SlotStart Unchecked(const void* ptr) {
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+    return SlotStart(PartitionAddressSpace::RederiveFromPool(
+        reinterpret_cast<uintptr_t>(ptr)));
+#else
     return SlotStart(reinterpret_cast<uintptr_t>(ptr));
+#endif
   }
 
   PA_ALWAYS_INLINE explicit constexpr operator bool() const {

@@ -27,6 +27,12 @@
 // TODO(bartekn): Convert macros to constexpr or BUILDFLAG as much as possible.
 #define PA_CONFIG(flag) (PA_CONFIG_##flag())
 
+#if PA_BUILDFLAG(IS_CHERI) && PA_BUILDFLAG(ENABLE_ALLOCATOR_BOUNDS)
+#define PA_CONFIG_ENABLE_ALLOCATOR_BOUNDS() 1
+#else
+#define PA_CONFIG_ENABLE_ALLOCATOR_BOUNDS() 0
+#endif
+
 // Assert that the heuristic in partition_alloc.gni is accurate on supported
 // configurations.
 #if PA_BUILDFLAG(HAS_64_BIT_POINTERS)

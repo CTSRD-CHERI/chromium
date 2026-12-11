@@ -4510,6 +4510,38 @@ TEST_P(PartitionAllocTest, GetUsableSizeNull) {
   EXPECT_EQ(0ULL, PartitionRoot::GetUsableSize(nullptr));
 }
 
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+TEST_P(PartitionAllocTest, CheriAllocatorBounds) {
+  for (size_t size : {size_t{1}, size_t{17}, size_t{256},
+                      size_t{4097}, size_t{1} << 20}) {
+    void* ptr = allocator.root()->Alloc(size);
+    ASSERT_NE(nullptr, ptr);
+    EXPECT_TRUE(__builtin_cheri_tag_get(ptr));
+    EXPECT_EQ(__builtin_cheri_round_representable_length(size),
+              __builtin_cheri_length_get(ptr));
+    EXPECT_GE(PartitionRoot::GetUsableSize(ptr), size);
+    allocator.root()->Free(ptr);
+  }
+
+  void* ptr = allocator.root()->Alloc(17);
+  ASSERT_NE(nullptr, ptr);
+  ptr = allocator.root()->Realloc(ptr, 32, type_name);
+  ASSERT_NE(nullptr, ptr);
+  EXPECT_EQ(32u, __builtin_cheri_length_get(ptr));
+  ptr = allocator.root()->Realloc(ptr, 8, type_name);
+  ASSERT_NE(nullptr, ptr);
+  EXPECT_EQ(8u, __builtin_cheri_length_get(ptr));
+  allocator.root()->Free(ptr);
+
+  ptr = allocator.root()->AlignedAlloc(64, 17);
+  ASSERT_NE(nullptr, ptr);
+  EXPECT_EQ(0u, __builtin_cheri_address_get(ptr) % 64);
+  EXPECT_EQ(__builtin_cheri_round_representable_length(17),
+            __builtin_cheri_length_get(ptr));
+  allocator.root()->Free(ptr);
+}
+#endif  // PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+
 TEST_P(PartitionAllocTest, GetUsableSize) {
   size_t delta = 31;
   for (size_t size = 1; size <= kMinDirectMappedDownsize; size += delta) {
@@ -4517,7 +4549,11 @@ TEST_P(PartitionAllocTest, GetUsableSize) {
     EXPECT_TRUE(ptr);
     size_t usable_size = PartitionRoot::GetUsableSize(ptr);
     EXPECT_LE(size, usable_size);
+#if PA_CONFIG(ENABLE_ALLOCATOR_BOUNDS)
+    memset(ptr, 0xDE, std::min(usable_size, __builtin_cheri_length_get(ptr)));
+#else
     memset(ptr, 0xDE, usable_size);
+#endif
     // Should not crash when free the ptr.
     allocator.root()->Free(ptr);
   }
