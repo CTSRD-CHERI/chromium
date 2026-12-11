@@ -305,6 +305,10 @@ config("default_include_dirs") {
     "//",
     root_gen_dir,
   ]
+  if (is_cheri) {
+    # Temporary: the pinned Morello V8 public headers include src/base headers.
+    include_dirs += [ "//v8" ]
+  }
 }
 
 # Compiler instrumentation can introduce dependencies in DSOs to symbols in
