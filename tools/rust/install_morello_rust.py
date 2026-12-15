@@ -11,12 +11,13 @@ import tempfile
 import urllib.request
 
 
-RELEASE = "rust-morello-1.72.1-rc1"
+RELEASE = "rust-morello-1.72.1-rc2"
 ARCHIVE = (
-    "morello-rust-toolchain-420124612b1b-"
+    "morello-rust-toolchain-"
+    "49721b0a9d796b2b4553318d29e07358fa1853f6-"
     "linux-x86_64-aarch64-freebsd-purecap.tar.xz"
 )
-SHA256 = "428e0f60848e833815bcf95f2cbc03128407d394e5deb26c0ebc368578a69e6d"
+SHA256 = "8d07e5d06a2756eac06e49b2720f97962f06737ab1872785f017ed4a181bc4b5"
 URL = f"https://github.com/CTSRD-CHERI/morello-rust/releases/download/{RELEASE}/{ARCHIVE}"
 ARCHIVE_ROOT = "morello-rust-toolchain"
 TOOLCHAIN_DIR = "rust-toolchain"
@@ -31,12 +32,28 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def write_version(toolchain, archive_sha256):
+    rustc = toolchain / "bin" / "rustc"
+    version = subprocess.check_output([rustc, "-V"], text=True).strip()
+    if not version.startswith("rustc 1.72.1-dev"):
+        raise ValueError(f"Unexpected Morello Rust version: {version}")
+
+    # GN uses VERSION as a build dependency. Use the archive hash because
+    # different Morello builds can report the same rustc version.
+    version_file = toolchain / "VERSION"
+    contents = f"{version} (morello-{archive_sha256})\n"
+    if not version_file.is_file() or version_file.read_text() != contents:
+        version_file.write_text(contents, encoding="utf-8")
+    return version
+
+
 def install(archive_override):
     src_dir = Path(__file__).resolve().parents[2]
     destination = src_dir / "third_party" / TOOLCHAIN_DIR
     stamp = destination / ".release-sha256"
     if stamp.exists() and stamp.read_text().strip() == SHA256:
         if (destination / "bin" / "rustc").is_file():
+            write_version(destination, SHA256)
             print(f"Morello Rust is already installed at {destination}")
             return
 
@@ -69,9 +86,7 @@ def install(archive_override):
         target_lib = extracted / "lib" / "rustlib" / TARGET / "lib"
         if not rustc.is_file() or not list(target_lib.glob("libcore-*.rlib")):
             raise ValueError("Morello Rust archive lacks rustc or purecap core library")
-        version = subprocess.check_output([rustc, "-V"], text=True).strip()
-        if not version.startswith("rustc 1.72.1-dev"):
-            raise ValueError(f"Unexpected Morello Rust version: {version}")
+        version = write_version(extracted, actual_sha256)
 
         (extracted / ".release-sha256").write_text(SHA256 + "\n")
         previous = temp_dir / "previous-install"
