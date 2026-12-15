@@ -307,7 +307,8 @@ config("default_include_dirs") {
   ]
   if (is_cheri) {
     # Temporary: the pinned Morello V8 public headers include src/base headers.
-    include_dirs += [ "//v8" ]
+    # Add V8 after target include dirs so it cannot shadow vendored src headers.
+    cflags_cc = [ "-I" + rebase_path("//v8", root_build_dir) ]
   }
 }
 
