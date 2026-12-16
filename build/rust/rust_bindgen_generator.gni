@@ -15,8 +15,6 @@ if (is_win) {
 _bindgen_path = "${rust_bindgen_root}/bin/bindgen"
 if (host_os == "win") {
   _bindgen_path = "${_bindgen_path}.exe"
-} else if (target_cpu == "arm64" && is_cheri) {
-  _bindgen_path = "${rust_bindgen_root}"
 }
 
 _rustfmt_path = "${rust_bindgen_root}/bin/rustfmt"
