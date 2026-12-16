@@ -95,6 +95,13 @@ if "$build"; then
 fi
 
 log=$(mktemp "$out/build.XXXXXXXX.log")
+latest_log="$out/build.log"
+if [[ -e "$latest_log" && ! -L "$latest_log" ]]; then
+  printf 'Keeping existing log file: %s\n' "$latest_log" >&2
+else
+  ln -s "${log##*/}" "$log.link"
+  mv -Tf -- "$log.link" "$latest_log"
+fi
 printf "Build log: %s\n" "$log"
 "${podman_cmd[@]}" run --rm "${mounts[@]}" --workdir "$src" \
   --env "CHERI_HOME=$cheri" --env CCACHE_DIR=/ccache "$image" \
