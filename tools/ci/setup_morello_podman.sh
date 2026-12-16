@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Prepare or run a Morello Chromium build in Ubuntu 24.04 on Technos.
+set -euo pipefail
+
+usage() {
+  echo "Usage: $0 [--build [ninja targets...]]"
+  echo "Defaults to generating Ninja files in out/Podman."
+  echo "Overrides: CHERI_HOME, CHROMIUM_ARGS, CHROMIUM_OUT, PODMAN_STATE_DIR."
+}
+
+case "${1:-}" in
+  "") build=false ;;
+  --build) build=true; shift ;;
+  -h|--help) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
+if [ "$#" -eq 0 ]; then
+  set -- chrome
+fi
+
+src=$(cd "$(dirname "$0")/../.." && pwd -P)
+scratch=$(dirname "$(dirname "$src")")
+cheri=$(realpath "${CHERI_HOME:-$scratch/cheri}")
+args=${CHROMIUM_ARGS:-$src/out/Debug/args.gn}
+out=$(realpath -m "${CHROMIUM_OUT:-$src/out/Podman}")
+state=$(realpath -m "${PODMAN_STATE_DIR:-$scratch/.podman-chromium}")
+image=localhost/chromium-morello-ubuntu24.04
+sdk="$cheri/output/morello-sdk"
+sysroot="$cheri/output/rootfs-morello-purecap"
+
+if [[ "$out" != "$src/out/"* || "$args" -ef "$out/args.gn" ]]; then
+  echo "Choose a separate output directory under $src/out." >&2
+  exit 1
+fi
+for path in "$args" "$sdk/bin/clang" "$src/buildtools/linux64/gn" \
+    "$src/third_party/rust-toolchain/bin/rustc"; do
+  if [ ! -f "$path" ]; then
+    echo "Required build input is missing: $path" >&2
+    exit 1
+  fi
+done
+test -d "$sysroot/usr/lib"
+
+mkdir -p "$state"/{root,run,ccache} "$out"
+podman_cmd=(podman --root "$state/root" --runroot "$state/run"
+  --storage-driver=vfs --storage-opt vfs.ignore_chown_errors=true)
+
+# An empty context keeps Podman from sending the Chromium checkout to Buildah.
+context=$(mktemp -d)
+trap 'rmdir "$context"' EXIT
+"${podman_cmd[@]}" build --isolation=chroot --layers -t "$image" -f - "$context" <<'CONTAINERFILE'
+FROM docker.io/library/ubuntu:24.04
+# Extract build tools without running package service setup, which needs
+# additional UID and GID mappings unavailable on Technos.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN apt-get -o APT::Sandbox::User=root update && \
+    apt-get -o APT::Sandbox::User=root install -y --download-only --no-install-recommends \
+      binutils build-essential ca-certificates ccache clang curl file git gperf \
+      libasound2-dev libatk-bridge2.0-dev libcups2-dev libdbus-1-dev libdrm-dev \
+      libgbm-dev libglib2.0-dev libgtk-3-dev libjpeg-dev libnss3-dev libpci-dev \
+      libx11-xcb-dev libxkbcommon-dev libxrandr-dev ninja-build openssh-client \
+      pkg-config python-is-python3 python3-jinja2 python3-setuptools xz-utils && \
+    for package in /var/cache/apt/archives/*.deb; do \
+      dpkg-deb --fsys-tarfile "$package" | tar --no-same-owner -xf - -C / || exit 1; \
+    done && \
+    ldconfig && apt-get clean
+# Preserve Ubuntu's merged /usr layout if a package shipped a directory in
+# place of one of the base image's compatibility symlinks.
+RUN for directory in bin sbin lib lib64; do \
+      if [ -d "/$directory" ] && [ ! -L "/$directory" ]; then \
+        cp -an "/$directory/." "/usr/$directory/" && \
+        rm -rf "/$directory" && ln -s "usr/$directory" "/$directory" || exit 1; \
+      fi; \
+    done && ldconfig
+CONTAINERFILE
+
+if [ ! -e "$out/args.gn" ]; then
+  cp "$args" "$out/args.gn"
+fi
+
+mounts=(
+  --volume "$src:$src:ro"
+  --volume "$out:$out"
+  --volume "$sdk:$sdk:ro"
+  --volume "$sysroot:$sysroot:ro"
+  --volume "$state/ccache:/ccache"
+)
+
+if "$build"; then
+  key=$(sed -nE 's/^[[:space:]]*snapshot_remote_sshkey[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$out/args.gn")
+  if [ -n "$key" ]; then
+    test -r "$key" || { echo "Cannot read snapshot SSH key: $key" >&2; exit 1; }
+    mounts+=(--volume "$key:$key:ro")
+  fi
+fi
+
+log=$(mktemp "$out/build.XXXXXXXX.log")
+printf "Build log: %s\n" "$log"
+"${podman_cmd[@]}" run --rm "${mounts[@]}" --workdir "$src" \
+  --env "CHERI_HOME=$cheri" --env CCACHE_DIR=/ccache "$image" \
+  bash -ec '
+    out=$1
+    build=$2
+    shift 2
+    buildtools/linux64/gn gen "$out"
+    if "$build"; then
+      ninja -C "$out" "$@"
+    fi
+  ' bash "$out" "$build" "$@" 2>&1 | tee "$log"
