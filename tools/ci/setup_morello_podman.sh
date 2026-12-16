@@ -25,6 +25,8 @@ args=${CHROMIUM_ARGS:-$src/out/Debug/args.gn}
 out=$(realpath -m "${CHROMIUM_OUT:-$src/out/Podman}")
 state=$(realpath -m "${PODMAN_STATE_DIR:-$scratch/.podman-chromium}")
 image=localhost/chromium-morello-ubuntu24.04
+build_tag=$(printf '%s\n%s' "$(hostname -f)" "$out" | sha256sum | cut -c1-16)
+snapshot_dir="/tmp/mksnapshot_tmp_$build_tag"
 sdk="$cheri/output/morello-sdk"
 sysroot="$cheri/output/rootfs-morello-purecap"
 
@@ -71,11 +73,20 @@ RUN for directory in bin sbin lib lib64; do \
         cp -an "/$directory/." "/usr/$directory/" && \
         rm -rf "/$directory" && ln -s "usr/$directory" "/$directory" || exit 1; \
       fi; \
-    done && ldconfig
+    done && mkdir -p /root/.ssh && chmod 700 /root/.ssh && ldconfig
 CONTAINERFILE
 
 if [ ! -e "$out/args.gn" ]; then
   cp "$args" "$out/args.gn"
+fi
+
+if grep -qE '^[[:space:]]*snapshot_remote_host[[:space:]]*=[[:space:]]*"[^"]+"' "$out/args.gn"; then
+  if ! grep -qE '^[[:space:]]*snapshot_remote_dir[[:space:]]*=' "$out/args.gn"; then
+    echo "snapshot_remote_host is set but snapshot_remote_dir is missing from $out/args.gn" >&2
+    exit 1
+  fi
+  sed -i -E "s#^[[:space:]]*snapshot_remote_dir[[:space:]]*=.*#snapshot_remote_dir = \"$snapshot_dir\"#" "$out/args.gn"
+  printf 'Remote mksnapshot directory: %s\n' "$snapshot_dir"
 fi
 
 mounts=(
@@ -91,6 +102,9 @@ if "$build"; then
   if [ -n "$key" ]; then
     test -r "$key" || { echo "Cannot read snapshot SSH key: $key" >&2; exit 1; }
     mounts+=(--volume "$key:$key:ro")
+    known_hosts="$HOME/.ssh/known_hosts"
+    test -r "$known_hosts" || { echo "Cannot read SSH known-hosts file: $known_hosts" >&2; exit 1; }
+    mounts+=(--volume "$known_hosts:/root/.ssh/known_hosts:ro")
   fi
 fi
 
