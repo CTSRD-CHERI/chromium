@@ -1177,6 +1177,10 @@ config("compiler") {
   if (rust_abi_target != "") {
     rustflags += [ "--target=$rust_abi_target" ]
   }
+  if (morello_rust_use_tgot &&
+      rust_abi_target == "aarch64-unknown-freebsd-purecap") {
+    rustflags += [ "-Cllvm-args=-cheri-tgot-tls" ]
+  }
   if (!use_thin_lto || !toolchain_supports_rust_thin_lto) {
     # Don't include bitcode if it won't be used.
     rustflags += [ "-Cembed-bitcode=no" ]

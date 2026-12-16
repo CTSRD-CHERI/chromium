@@ -60,6 +60,9 @@ declare_args() {
   # may be compatible with the stable version of Rust toolchain.
   rust_sysroot_absolute = ""
 
+  # Match a Morello purecap sysroot built with the strict TGOT TLS ABI.
+  morello_rust_use_tgot = false
+
   # Directory under which to find `bin/bindgen` (a `bin` directory containing
   # the bindgen exectuable).
   rust_bindgen_root = "//third_party/rust-toolchain"
