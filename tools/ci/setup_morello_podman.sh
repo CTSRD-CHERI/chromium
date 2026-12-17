@@ -6,6 +6,7 @@ usage() {
   echo "Usage: $0 [--build [ninja targets...]]"
   echo "Defaults to generating Ninja files in out/Podman."
   echo "Overrides: CHERI_HOME, CHROMIUM_ARGS, CHROMIUM_OUT, PODMAN_STATE_DIR."
+  echo "Set PODMAN_SOURCE_OVERLAY to store container writes outside the checkout."
 }
 
 case "${1:-}" in
@@ -97,8 +98,20 @@ if grep -qE '^[[:space:]]*snapshot_remote_host[[:space:]]*=[[:space:]]*"[^"]+"' 
   printf 'Remote mksnapshot directory: %s\n' "$snapshot_dir"
 fi
 
+# Reuse a sibling overlay if this checkout already has one.
+source_overlay=${PODMAN_SOURCE_OVERLAY:-}
+if [[ -z "$source_overlay" && -d "${src%/*}-overlay/upper" ]]; then
+  source_overlay="${src%/*}-overlay"
+fi
+source_mount="$src:$src:ro"
+if [[ -n "$source_overlay" ]]; then
+  source_overlay=$(realpath -m "$source_overlay")
+  mkdir -p "$source_overlay/upper" "$source_overlay/work"
+  source_mount="$src:$src:O,upperdir=$source_overlay/upper,workdir=$source_overlay/work"
+fi
+
 mounts=(
-  --volume "$src:$src:ro"
+  --volume "$source_mount"
   --volume "$out:$out"
   --volume "$sdk:$sdk:ro"
   --volume "$sysroot:$sysroot:ro"
