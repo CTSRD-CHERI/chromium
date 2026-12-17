@@ -50,7 +50,7 @@ podman_cmd=(podman --root "$state/root" --runroot "$state/run"
 # An empty context keeps Podman from sending the Chromium checkout to Buildah.
 context=$(mktemp -d)
 trap 'rmdir "$context"' EXIT
-"${podman_cmd[@]}" build --isolation=chroot --layers -t "$image" -f - "$context" <<'CONTAINERFILE'
+"${podman_cmd[@]}" build --isolation=rootless --format=docker --layers -t "$image" -f - "$context" <<'CONTAINERFILE'
 FROM docker.io/library/ubuntu:24.04
 # Extract build tools without running package service setup, which needs
 # additional UID and GID mappings unavailable on Technos.
