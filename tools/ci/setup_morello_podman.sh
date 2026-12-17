@@ -134,6 +134,6 @@ printf "Build log: %s\n" "$log"
     shift 2
     buildtools/linux64/gn gen "$out"
     if "$build"; then
-      ninja -C "$out" -v -k 0 "$@"
+      ninja -C "$out" -v "$@"
     fi
   ' bash "$out" "$build" "$@" 2>&1 | tee "$log"
