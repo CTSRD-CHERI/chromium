@@ -19,7 +19,6 @@ jobs:
     timeout-minutes: 720
     env:
       CHERI_HOME: ${{ vars.CHERI_HOME }}
-      RUST_BINDGEN_ROOT: ${{ vars.RUST_BINDGEN_ROOT }}
       SNAPSHOT_REMOTE_HOST: ${{ vars.SNAPSHOT_REMOTE_HOST }}
       SNAPSHOT_REMOTE_SSH_KEY: ${{ vars.SNAPSHOT_REMOTE_SSH_KEY }}
     steps:
@@ -37,7 +36,6 @@ jobs:
           command -v autoninja
           test -x "$CHERI_HOME/output/morello-sdk/bin/clang"
           test -d "$CHERI_HOME/output/rootfs-morello-purecap/usr/lib"
-          test -x "$RUST_BINDGEN_ROOT"
           test -n "$SNAPSHOT_REMOTE_HOST"
           test -r "$SNAPSHOT_REMOTE_SSH_KEY"
 
@@ -50,6 +48,7 @@ jobs:
             https://github.com/CTSRD-CHERI/chromium.git
           gclient sync --jobs=16
           test -x src/third_party/rust-toolchain/bin/rustc
+          test -x src/third_party/rust-toolchain/bin/bindgen
           src/third_party/rust-toolchain/bin/rustc -V
 
       - name: Generate Release build
