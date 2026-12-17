@@ -74,10 +74,11 @@ RUN for directory in bin sbin lib lib64; do \
         rm -rf "/$directory" && ln -s "usr/$directory" "/$directory" || exit 1; \
       fi; \
     done && mkdir -p /root/.ssh && chmod 700 /root/.ssh && ldconfig
-# Host Clang uses GCC 14's C++ headers and link libraries.
+# Host Clang uses GCC 14's libraries, and Chromium's HTTP Negotiate code uses GSSAPI.
 RUN cd /var/cache/apt/archives && \
     apt-get -o APT::Sandbox::User=root update && \
-    apt-get -o APT::Sandbox::User=root download libstdc++-14-dev libgcc-14-dev libstdc++6 libgcc-s1 && \
+    apt-get -o APT::Sandbox::User=root download libstdc++-14-dev libgcc-14-dev libstdc++6 libgcc-s1 \
+      libkrb5-dev krb5-multidev && \
     for package in ./*.deb; do \
       dpkg-deb --fsys-tarfile "$package" | tar --no-same-owner -xf - -C / || exit 1; \
     done && ldconfig && apt-get clean
