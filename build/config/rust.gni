@@ -60,6 +60,9 @@ declare_args() {
   # may be compatible with the stable version of Rust toolchain.
   rust_sysroot_absolute = ""
 
+  # Match a Morello purecap sysroot built with the strict TGOT TLS ABI.
+  morello_rust_use_tgot = false
+
   # Directory under which to find `bin/bindgen` (a `bin` directory containing
   # the bindgen exectuable).
   rust_bindgen_root = "//third_party/rust-toolchain"
@@ -115,9 +118,9 @@ declare_args() {
   enable_rust_cxx = enable_rust
 }
 
-# Use the Rust toolchain built in-tree. When false, we use the prebuilt Rust
-# stdlibs that come with the specified custom toolchain.
+# Use the Rust toolchain installed at Chromium's bundled sysroot path.
 use_chromium_rust_toolchain = rust_sysroot_absolute == ""
+use_bundled_morello_rust_toolchain = false
 
 # `rustc_nightly_capability = false` will make the build avoid the use of
 # Rust nightly features. There are no bots that test this and there is no
@@ -143,6 +146,13 @@ if (enable_rust) {
     if (toolchain_has_rust) {
       rustc_revision =
           read_file("//third_party/rust-toolchain/VERSION", "trim string")
+      use_bundled_morello_rust_toolchain =
+          string_replace(rustc_revision, " (morello-", "") != rustc_revision
+      if (use_bundled_morello_rust_toolchain) {
+        # The Morello archive ships its own prebuilt stdlib and uses an older
+        # compiler than Chromium's Rust package.
+        rustc_nightly_capability = false
+      }
 
       # Example:
       # rustc 1.88.0 c8f94230282a8e8c1148f3e657f0199aad909228 (c8f94230282a8e8c1148f3e657f0199aad909228-1-llvmorg-21-init-9266-g09006611 chromium)
@@ -419,4 +429,5 @@ if (toolchain_for_rust_host_build_tools) {
 # such as that the panic strategy (unwind, abort) must match how the stdlib is
 # compiled, which is typically as unwind.
 rust_prebuilt_stdlib =
-    !use_chromium_rust_toolchain || toolchain_for_rust_host_build_tools
+    !use_chromium_rust_toolchain || use_bundled_morello_rust_toolchain ||
+    toolchain_for_rust_host_build_tools

@@ -10,7 +10,6 @@ clang_version = 17
 
 rust_sysroot_absolute = getenv("GITHUB_WORKSPACE") + "/src/third_party/rust-toolchain"
 rustc_version = "rustc 1.72.1-dev"
-rust_bindgen_root = getenv("RUST_BINDGEN_ROOT")
 enable_rust = true
 
 is_debug = false
@@ -61,9 +60,9 @@ use_layout_plugin = false
 use_partition_alloc = true
 use_partition_alloc_as_malloc = false
 use_system_freetype = false
-use_system_harfbuzz = true
+use_system_harfbuzz = false
 use_system_libffi = true
-use_system_libjpeg = true
+use_system_libjpeg = false
 use_sndio = false
 use_udev = false
 use_v8_context_snapshot = false
