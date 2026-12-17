@@ -74,6 +74,13 @@ RUN for directory in bin sbin lib lib64; do \
         rm -rf "/$directory" && ln -s "usr/$directory" "/$directory" || exit 1; \
       fi; \
     done && mkdir -p /root/.ssh && chmod 700 /root/.ssh && ldconfig
+# Host Clang uses GCC 14's C++ headers and link libraries.
+RUN cd /var/cache/apt/archives && \
+    apt-get -o APT::Sandbox::User=root update && \
+    apt-get -o APT::Sandbox::User=root download libstdc++-14-dev libgcc-14-dev libstdc++6 libgcc-s1 && \
+    for package in ./*.deb; do \
+      dpkg-deb --fsys-tarfile "$package" | tar --no-same-owner -xf - -C / || exit 1; \
+    done && ldconfig && apt-get clean
 CONTAINERFILE
 
 if [ ! -e "$out/args.gn" ]; then
@@ -118,6 +125,7 @@ else
 fi
 printf "Build log: %s\n" "$log"
 "${podman_cmd[@]}" run --rm "${mounts[@]}" --workdir "$src" \
+  --env CHROMIUM_LINUX_X64_GCC_INSTALL_DIR=/usr/lib/gcc/x86_64-linux-gnu/14 \
   --env "CHERI_HOME=$cheri" --env CCACHE_DIR=/ccache "$image" \
   bash -ec '
     out=$1
